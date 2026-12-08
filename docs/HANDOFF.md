@@ -1,7 +1,7 @@
 # EX Design handoff
 
 Milestone: M15 release candidate. Branch: milestone/m15-release-candidate.
-Version: 0.16.0-rc.3. Date: 2026-12-03. Repository: xzcode/ex-design.
+Version: 0.16.0-rc.4. Date: 2026-12-08. Repository: xzcode/ex-design.
 See [M15 plan](milestones/M15_PLAN.md), [release gates](specifications/RELEASE_GATES.md)
 and [M15 acceptance](milestones/M15_ACCEPTANCE.md). No master merge or public release.
 
@@ -343,7 +343,7 @@ pnpm desktop:dev
 The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8/M9/M10/M11/M12/M13/M14/M15 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI ProductVersion `0.16.1` maps to `0.16.0-rc.3`. Pin the RC2 EX Design upgrade GUID; never rely on the ignored fourth MSI field. RC1 Windows previews need explicit uninstall/reinstall. Linux DEB replaces the old design-ex package.
+MSI ProductVersion `0.16.2` maps to `0.16.0-rc.4`. RC3 used 0.16.1. Pin the RC2 EX Design upgrade GUID; never rely on the ignored fourth MSI field. RC1 Windows previews need explicit uninstall/reinstall. Linux DEB replaces the old design-ex package.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.

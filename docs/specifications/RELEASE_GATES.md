@@ -1,6 +1,6 @@
 # Release candidate and distribution gates
 
-EX Design 0.16.0-rc.3 is the current M15 candidate, not a stable 1.0 release.
+EX Design 0.16.0-rc.4 is the current UI-polish candidate, not a stable 1.0 release.
 The original roadmap's feature scope is implemented with the explicit
 limitations in each milestone acceptance and capability matrix.
 
@@ -102,3 +102,16 @@ explicitly when advancing the release. See branding migration for manual paths.
 
 References: Tauri [WixConfig](https://v2.tauri.app/reference/config/#wixconfig)
 and Microsoft [ProductVersion](https://learn.microsoft.com/windows/win32/msi/productversion).
+
+## RC4 visual candidate
+
+The separate milestone/m15-ui-polish branch advances application version to
+0.16.0-rc.4 and MSI ProductVersion to 0.16.2, retaining the EX Design upgrade
+GUID. Windows upgrade uses the verified RC3 MSI from run 47085573930.
+The macOS internal overlay requests ad-hoc app signing and the DMG check
+requires a complete resource seal before native launch. The repair-only
+workflow for the previous RC3 was verified, but this full-build integration
+still needs its own runner result. No Developer ID or notarization claimed.
+RC3's independent distribution/notice review and staging artifacts remain
+bound to their original commit and hashes. RC4 cannot reuse those artifact
+manifests as release evidence.

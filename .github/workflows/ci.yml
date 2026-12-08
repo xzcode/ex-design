@@ -24,6 +24,13 @@ jobs:
       - run: node scripts/check-mcp.mjs
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      - name: Upload workbench visual acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: ex-design-ui-polish-screenshots
+          path: test-results/ui-polish/
+          if-no-files-found: error
+          retention-days: 30
       - run: pnpm exec playwright test -c playwright.production.config.ts
       - run: pnpm web:test
       - run: pnpm release:check

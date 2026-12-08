@@ -12,7 +12,9 @@ EX Design 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M15 发布候选版 · 0.16.0-rc.3。** 详见 [M15 验收记录](docs/milestones/M15_ACCEPTANCE.md) 与[正式发布门槛](docs/specifications/RELEASE_GATES.md)。尚非正式稳定版。
+> **M15 发布候选版 · 0.16.0-rc.4。** 详见 [M15 验收记录](docs/milestones/M15_ACCEPTANCE.md) 与[正式发布门槛](docs/specifications/RELEASE_GATES.md)。尚非正式稳定版。
+
+[实际工作台截图与本轮界面美化](docs/milestones/M15_UI_POLISH.md)
 > [M14](docs/milestones/M14_ACCEPTANCE.md) 及[Web 产品规范](docs/specifications/WEB_PRODUCT.md)保留历史证据。
 > [M13](docs/milestones/M13_ACCEPTANCE.md) 及[协作规范](docs/specifications/COLLABORATION.md)保留历史证据。
 > [M12](docs/milestones/M12_ACCEPTANCE.md) 及[自动化规范](docs/specifications/AUTOMATION.md)保留历史证据。

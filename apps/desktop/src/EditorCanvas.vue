@@ -39,7 +39,7 @@ interface Drag {
 }
 let drag: Drag | null = null, gestureTransaction = false;
 const shapeTools = new Set<Tool>(['line', 'arrow', 'triangle', 'polygon', 'star', 'path']);
-const gridColors: Record<string, string> = { black: '#2f333b', gray: '#414652', white: '#bbc2cf', soft: '#b2aea3' };
+const gridColors: Record<string, string> = { black: '#282b31', gray: '#353a44', white: '#c8ced9', soft: '#c4beb3' };
 const colors: Record<string, string> = { black: '#111214', gray: '#202226', white: '#e7e9ed', soft: '#dedbd4' };
 const doc = computed(() => { props.revision; return props.editor.document; });
 const selected = computed(() => { props.revision; return topLevelSelection(doc.value, props.editor.selection).filter(id => { const state = effectiveState(doc.value, id); return state.visible && !state.locked; }); });

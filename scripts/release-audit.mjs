@@ -15,7 +15,7 @@ assert.equal(config.version,version);
 assert.equal(pkg.name,'ex-design');assert.equal(config.productName,'EX Design');assert.equal(config.app.windows[0].title,'EX Design');assert.equal(config.identifier,'com.ex-zone.design-ex');
 
 assert.equal((await readJSON(join(root,'apps/desktop/package.json'))).version,version);
-const msiVersion=version==='0.16.0-rc.3'?'0.16.1':null;
+const msiVersion=({'0.16.0-rc.3':'0.16.1','0.16.0-rc.4':'0.16.2'})[version];
 assert(msiVersion,'Explicitly review and advance MSI ProductVersion for the next release');
 assert.equal(config.bundle.windows.wix.version,msiVersion);
 assert.equal(config.bundle.windows.wix.upgradeCode,'5b450980-90f9-5c61-aa76-9f1aecd63b46');
