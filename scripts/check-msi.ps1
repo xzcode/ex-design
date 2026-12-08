@@ -62,7 +62,7 @@ try {
     $report.previousInstaller = Split-Path -Leaf $previous
     Invoke-Msi "/i" $previous "previous-install"
     $entries = @(Find-Installation)
-    if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne '0.16.1') { throw "Unexpected RC3 MSI registration" }
+    if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne '0.16.2') { throw "Unexpected RC4 MSI registration" }
     $oldCode = $entries[0].PSChildName
     $report.previousVersion = $entries[0].DisplayVersion
     $report.previousInstalled = $true
@@ -78,7 +78,7 @@ try {
   $entries = @(Find-Installation)
   if ($entries.Count -ne 1 -or (Find-LegacyInstallation).Count -ne 0) { throw "Duplicate or missing product registration" }
   $report.candidateVersion = $entries[0].DisplayVersion
-  if ($report.candidateVersion -ne "0.16.2") { throw "Unexpected candidate MSI ProductVersion" }
+  if ($report.candidateVersion -ne "0.17.0") { throw "Unexpected candidate MSI ProductVersion" }
   $report.installed = $true
   if ($previous) {
     if ($entries[0].PSChildName -eq $oldCode) { throw "Expected a replacement product code" }

@@ -219,3 +219,10 @@
 @media(prefers-reduced-motion:reduce){
  .application button,.application input,.application select,.application textarea{transition:none}
 }
+
+/* M16 layer organization: compact controls, unchanged virtual row geometry. */
+.layer-heading-actions{display:flex;gap:3px;align-items:center}
+.layer-heading-actions .icon-button{width:21px;height:24px}
+.layer-filter-row{display:flex;align-items:center;gap:6px;margin:0 11px 8px;color:var(--muted);flex-shrink:0}
+.layer-filter-row svg{flex:none}
+.layer-filter-row select{width:100%;min-width:0;height:28px;min-height:28px;padding:3px 6px;background:var(--field);font-size:11px}

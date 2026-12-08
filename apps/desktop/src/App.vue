@@ -3,7 +3,8 @@ import { ref, computed, watch, markRaw, onMounted, onBeforeUnmount, nextTick } f
 import productPackage from '../package.json';
 import { useI18n } from 'vue-i18n';
 import { MousePointer2, MousePointerClick, AlignLeft, AlignCenter, AlignRight, AlignJustify, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler, Component, Diamond, Library, Play, Brush, Pencil, Eraser, Lasso, Move, Stamp, Bandage } from '@lucide/vue';
-import { Editor } from '@design-ex/editor-core';
+import { Editor,pageLayers,matchesLayerFilter,layerClickSelection,canMatchProperty,similarLayerIds,copyVectorAppearance,isVectorAppearance,type LayerFilter,type SimilarProperty,type AppearanceSnapshot,type RenameEntry } from '@design-ex/editor-core';
+import BatchRenameDialog from './BatchRenameDialog.vue';
 import { exportBounds } from '@design-ex/render-engine';
 import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, localBounds, unionBounds, topLevelSelection, effectiveState, pathKinds, editableContours, FONT_FAMILIES, FRAME_PRESETS, isFlowChild, instanceRoot, componentRoot, type CharacterStyle, type ParagraphFormat } from '@design-ex/document-model';
 import type { SceneNode, Matrix, Point, BooleanOperation, LayoutDirection, BindingField, OverrideGroup, SharedTextStyle } from '@design-ex/document-model';
@@ -81,6 +82,7 @@ function booleanPreference(key:string,fallback:boolean){const value=ref(readPref
 const showRulers=booleanPreference('rulers',true),showGuides=booleanPreference('guides',true),showGrid=booleanPreference('grid',true),snapEnabled=booleanPreference('snap',true),snapObjects=booleanPreference('snapObjects',true),snapGuides=booleanPreference('snapGuides',true),snapGrid=booleanPreference('snapGrid',false),guidesLocked=booleanPreference('guidesLocked',false);
 const polygonSides=ref(Math.max(3,Math.min(12,Number(readPreference('polygonSides','6'))||6))),starPoints=ref(Math.max(3,Math.min(12,Number(readPreference('starPoints','5'))||5)));
 watch(polygonSides,v=>writePreference('polygonSides',String(v)));watch(starPoints,v=>writePreference('starPoints',String(v)));
+const layerFilter=ref<LayerFilter>('all'),layerAnchor=ref<string|null>(null),appearanceClipboard=ref<AppearanceSnapshot|null>(null),batchRename=ref<{revision:number;documentId:string;pageId:string;entries:RenameEntry[]}|null>(null);
 const layerSearch=ref(''),renameTarget=ref<{kind:'page'|'layer';id:string}|null>(null);
 type MenuContext={kind:'edit'|'view'|'canvas'|'layer'|'page';x:number;y:number;pageId?:string;world?:Point;guideId?:string};
 const menu=ref<MenuContext|null>(null),layerDrop=ref<{id:string;placement:'before'|'after'|'inside'}|null>(null);
@@ -144,12 +146,20 @@ const displayedSize=computed(()=>single.value?.type==='group'?selectionBounds.va
 const rotation=computed(()=>single.value?Math.atan2(single.value.transform[1],single.value.transform[0])*180/Math.PI:0);
 const nodeCount=computed(()=>Object.values(doc.value.nodes).filter(n=>n.type!=='page').length);
 const visiblePageId=computed(()=>{revision.value;return editor.pageId;});
+const allPageLayers=computed(()=>pageLayers(doc.value,visiblePageId.value));
+const filterOptions:[LayerFilter,string][]=[['all','filterAll'],['shapes','filterShapes'],['text','filterText'],['images','filterImages'],['containers','filterContainers'],['hidden','filterHidden'],['locked','filterLocked']];
 const layerRows=computed(()=>{
- const result:{node:SceneNode;depth:number;visible:boolean;locked:boolean}[]=[],query=layerSearch.value.trim().toLocaleLowerCase(),matches=new Set<string>();
- if(query)for(const node of Object.values(doc.value.nodes))if(`${node.name} ${node.type} ${t(node.type)}`.toLocaleLowerCase().includes(query)){let n:SceneNode|undefined=node;while(n&&n.type!=='page'){matches.add(n.id);n=n.parentId?doc.value.nodes[n.parentId]:undefined;}}
- const page=doc.value.nodes[visiblePageId.value];
- const walk=(id:string,depth:number,visible:boolean,locked:boolean)=>{const node=doc.value.nodes[id];if(!node||(query&&!matches.has(id)))return;visible=visible&&node.visible;locked=locked||node.locked;result.push({node,depth,visible,locked});if(query||!collapsed.value.has(id))for(let i=node.children.length-1;i>=0;i--)walk(node.children[i],depth+1,visible,locked);};
- if(page)for(let i=page.children.length-1;i>=0;i--)walk(page.children[i],0,page.visible,page.locked);return result;
+ const query=layerSearch.value.trim().toLocaleLowerCase(),filter=layerFilter.value,searching=!!query||filter!=='all',matches=new Set<string>();
+ if(searching){
+  for(const row of allPageLayers.value){
+   if(!matchesLayerFilter(row,filter)||(query&&!`${row.node.name} ${row.node.type} ${t(row.node.type)}`.toLocaleLowerCase().includes(query)))continue;
+   let n:SceneNode|undefined=row.node;while(n&&n.type!=='page'&&!matches.has(n.id)){matches.add(n.id);n=n.parentId?doc.value.nodes[n.parentId]:undefined;}
+  }
+  return allPageLayers.value.filter(row=>matches.has(row.node.id));
+ }
+ const result:typeof allPageLayers.value=[];let collapsedDepth=Infinity;
+ for(const row of allPageLayers.value){if(row.depth>collapsedDepth)continue;collapsedDepth=Infinity;result.push(row);if(collapsed.value.has(row.node.id))collapsedDepth=row.depth;}
+ return result;
 });
 const layerIndices=computed(()=>new Map(layerRows.value.map((row,index)=>[row.node.id,index])));
 const virtualLayers=computed(()=>layerRows.value.length>LAYER_VIRTUAL_THRESHOLD);
@@ -160,8 +170,8 @@ const visibleLayerRows=computed(()=>{
 function measureLayers(){if(layerList.value){layerHeight.value=layerList.value.clientHeight;layerScroll.value=layerList.value.scrollTop;}}
 function revealLayer(id:string){const index=layerIndices.value.get(id);if(index===undefined||!layerList.value||!virtualLayers.value)return;const el=layerList.value;el.scrollTop=layerReveal(index,el.scrollTop,el.clientHeight);measureLayers();}
 watch(layerList,el=>{layerResize?.disconnect();if(el){layerResize=new ResizeObserver(measureLayers);layerResize.observe(el);measureLayers();}},{flush:'post'});
-watch(layerSearch,()=>{if(layerList.value)layerList.value.scrollTop=0;layerScroll.value=0;});
-watch(()=>{revision.value;return editor.pageId;},()=>{if(layerList.value)layerList.value.scrollTop=0;layerScroll.value=0;});
+watch([layerSearch,layerFilter],()=>{layerAnchor.value=null;if(layerList.value)layerList.value.scrollTop=0;layerScroll.value=0;});
+watch(()=>[doc.value.id,visiblePageId.value].join(':'),()=>{layerAnchor.value=null;layerFilter.value='all';if(layerList.value)layerList.value.scrollTop=0;layerScroll.value=0;});
 watch(()=>selection.value.length===1?selection.value[0]:null,id=>{if(id)void nextTick(()=>revealLayer(id));},{flush:'post'});
 const assetUrls=new Map<string,string>();
 const assetList=computed(()=>{revision.value;const visibleIds=new Set(Object.values(doc.value.nodes).flatMap(n=>n.assetId?[n.assetId]:[]));for(const [id,url] of assetUrls)if(!visibleIds.has(id)){URL.revokeObjectURL(url);assetUrls.delete(id);}return Object.values(doc.value.assets).filter(asset=>visibleIds.has(asset.id)).map(asset=>{if(!assetUrls.has(asset.id)){const bytes=editor.assets.get(asset.id);if(bytes)assetUrls.set(asset.id,URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:asset.mime})));}return {...asset,url:assetUrls.get(asset.id)};});});
@@ -289,7 +299,47 @@ async function convertPixelLayer(){
 function pixelOperation(kind:'clear'|'copy'|'crop'|'select-all'|'deselect'|'move',dx?:number,dy?:number){void stage.value?.pixelOperation(kind,dx,dy);}
 function chooseTool(value:Tool){stage.value?.cancel();tool.value=value;showFile.value=false;menu.value=null;}
 function toggleCollapse(id:string){const next=new Set(collapsed.value);next.has(id)?next.delete(id):next.add(id);collapsed.value=next;}
-function selectLayer(id:string,e:MouseEvent){if(e.shiftKey)editor.select(selection.value.includes(id)?selection.value.filter(x=>x!==id):[...selection.value,id]);else editor.select([id]);}
+function selectLayer(id:string,e:MouseEvent){
+ const row=layerRows.value[layerIndices.value.get(id)??-1];if(!row?.visible||row.locked)return;
+ editor.select(layerClickSelection(layerRows.value,selection.value,layerAnchor.value,id,e.shiftKey,e.ctrlKey||e.metaKey));
+ if(!e.shiftKey||!layerAnchor.value)layerAnchor.value=id;
+}
+function expandAncestors(ids:string[]){
+ const next=new Set(collapsed.value);
+ for(const id of ids){let node=doc.value.nodes[id];while(node?.parentId){next.delete(node.parentId);node=doc.value.nodes[node.parentId];}}
+ collapsed.value=next;
+}
+function collapseAllLayers(){
+ collapsed.value=new Set(allPageLayers.value.filter(r=>r.node.children.length).map(r=>r.node.id));expandAncestors(selection.value);
+}
+function expandAllLayers(){collapsed.value=new Set();}
+function selectSimilar(property:SimilarProperty){
+ if(!single.value||!canMatchProperty(single.value,property))return;
+ stage.value?.cancel();const source=single.value;if(!source)return;
+ const ids=similarLayerIds(allPageLayers.value,source,property);
+ layerSearch.value='';layerFilter.value='all';leftTab.value='layers';expandAncestors(ids);editor.select(ids);layerAnchor.value=source.id;
+}
+const canPasteAppearance=computed(()=>!!appearanceClipboard.value&&selectedRoots.value.some(id=>isVectorAppearance(doc.value.nodes[id])));
+function copyAppearance(){
+ if(!single.value||!isVectorAppearance(single.value))return;
+ appearanceClipboard.value=markRaw(copyVectorAppearance(single.value));notify(t('appearanceCopied'));
+}
+function pasteAppearance(){
+ if(!canPasteAppearance.value||!appearanceClipboard.value)return;
+ stage.value?.cancel();safe(()=>{const count=editor.pasteVectorAppearance(appearanceClipboard.value!);notify(t('appearancePasted',{count}));});
+}
+function openBatchRename(){
+ if(!selection.value.length||busy.value||saving.value)return;
+ stage.value?.cancel();if(editor.inTransaction)editor.commitTransaction();
+ const selected=new Set(selection.value),entries=allPageLayers.value.filter(r=>r.visible&&!r.locked&&selected.has(r.node.id)).map(r=>({id:r.node.id,name:r.node.name}));
+ if(entries.length)batchRename.value={revision:editor.documentRevision,documentId:doc.value.id,pageId:editor.pageId,entries};
+ menu.value=null;showFile.value=false;showSettings.value=false;
+}
+function applyBatchRename(entries:RenameEntry[]){
+ const snapshot=batchRename.value;if(!snapshot)return;
+ if(snapshot.documentId!==doc.value.id||snapshot.pageId!==editor.pageId||snapshot.revision!==editor.documentRevision){batchRename.value=null;notify(t('operationChanged'));return;}
+ safe(()=>{editor.renameLayers(entries);batchRename.value=null;});
+}
 function iconFor(type:string){return ({frame:Frame,group:Group,rectangle:Square,ellipse:Circle,path:PenTool,text:Type,image:Image,raster:Grid2X2} as Record<string,unknown>)[type]??Square;}
 function update(patch:Partial<SceneNode>){if(single.value)safe(()=>editor.update(single.value!.id,patch));}
 function numeric(e:Event){const value=(e.target as HTMLInputElement).valueAsNumber;return Number.isFinite(value)?value:0;}
@@ -344,10 +394,10 @@ const menuItems=computed<MenuItem[]>(()=>{
  const empty=!selection.value.length,parent=single.value?.parentId?doc.value.nodes[single.value.parentId]:null;
  return[
   ...(context.kind==='edit'?[item('undo','undo',!canUndo.value,'⌘/Ctrl Z'),item('redo','redo',!canRedo.value,'⌘/Ctrl ⇧ Z'),sep('history')]:[]),
-  item('cut','cut',empty,'⌘/Ctrl X'),item('copy','copy',empty,'⌘/Ctrl C'),item('paste','paste',false,'⌘/Ctrl V'),item('pasteInPlace','pasteInPlace',false,'⌘/Ctrl ⇧ V'),item('duplicate','duplicate',empty,'⌘/Ctrl D'),sep('structure'),
-  item('createComponent','createComponent',empty,'⌘/Ctrl Alt K'),item('wrapLayout','wrapLayout',empty,'⇧ A'),item('group','group',selectedRoots.value.length<2,'⌘/Ctrl G'),item('ungroup','ungroup',!selection.value.some(id=>doc.value.nodes[id].type==='group'),'⌘/Ctrl ⇧ G'),item('rename','rename',!single.value,'F2'),
+  item('cut','cut',empty,'⌘/Ctrl X'),item('copy','copy',empty,'⌘/Ctrl C'),item('paste','paste',false,'⌘/Ctrl V'),item('pasteInPlace','pasteInPlace',false,'⌘/Ctrl ⇧ V'),item('duplicate','duplicate',empty,'⌘/Ctrl D'),sep('appearance-actions'),item('copyAppearance','copyAppearance',!single.value||!isVectorAppearance(single.value),modifierKey+' Alt C'),item('pasteAppearance','pasteAppearance',!canPasteAppearance.value,modifierKey+' Alt V'),sep('structure'),
+  item('createComponent','createComponent',empty,'⌘/Ctrl Alt K'),item('wrapLayout','wrapLayout',empty,'⇧ A'),item('group','group',selectedRoots.value.length<2,'⌘/Ctrl G'),item('ungroup','ungroup',!selection.value.some(id=>doc.value.nodes[id].type==='group'),'⌘/Ctrl ⇧ G'),...(single.value?[item('rename','rename',false,'F2')]:[]),item('batchRename','batchRename',empty,modifierKey+' R'),
   item('selectParent','selectParent',!parent||parent.type==='page'),item('moveOut','moveOut',!parent||parent.type==='page'),item('moveToPage','moveToPage',empty||selectedRoots.value.every(id=>doc.value.nodes[id].parentId===editor.pageId)),sep('stacking'),
-  item('bringToFront','bringToFront',empty),item('up','up',empty),item('down','down',empty),item('sendToBack','sendToBack',empty),sep('selection'),item('selectAll','selectAll',false,'⌘/Ctrl A'),item('delete','delete',empty,'⌫ / Delete')];
+  item('bringToFront','bringToFront',empty),item('up','up',empty),item('down','down',empty),item('sendToBack','sendToBack',empty),sep('selection'),item('selectAll','selectAll',false,'⌘/Ctrl A'),item('sameKind','sameKind',!canMatchProperty(single.value??undefined,'kind')),item('sameFill','sameFill',!canMatchProperty(single.value??undefined,'fill')),item('sameStroke','sameStroke',!canMatchProperty(single.value??undefined,'stroke')),item('sameFont','sameFont',!canMatchProperty(single.value??undefined,'font')),item('delete','delete',empty,'⌫ / Delete')];
 });
 async function copySelection(cut=false){
  if(panelMode.value==='pixel'){
@@ -387,7 +437,11 @@ async function menuAction(id:string){
   if(id==='pageRename'){startRename('page',context.pageId!);return;}if(id==='pageDuplicate'){editor.duplicatePage(context.pageId!);stage.value?.fit();return;}
   if(id==='pageDelete'){editor.deletePage(context.pageId!);stage.value?.fit();return;}
   if(id==='pageMoveUp'||id==='pageMoveDown'){editor.reorderPage(context.pageId!,doc.value.pageIds.indexOf(context.pageId!)+(id==='pageMoveUp'?-1:1));return;}
+  if(id==='batchRename'||id==='rename'&&selection.value.length>1){openBatchRename();return;}
   if(id==='rename'&&single.value){startRename('layer',single.value.id);return;}
+  if(id==='copyAppearance'){copyAppearance();return;}if(id==='pasteAppearance'){pasteAppearance();return;}
+  const similar:Record<string,SimilarProperty>={sameKind:'kind',sameFill:'fill',sameStroke:'stroke',sameFont:'font'};
+  if(similar[id]){selectSimilar(similar[id]);return;}
   if(id==='deleteGuide'&&context.guideId){editor.removeGuide(context.guideId);return;}
   if(id==='clearGuides'){editor.clearGuides();return;}if(id==='fit'){stage.value?.fit();return;}if(id==='fitSelection'){stage.value?.fitSelection();return;}
   if(id==='createComponent'){createMainComponent();return;}if(id==='wrapLayout'){wrapLayout();return;}if(id==='undo')editor.undo();else if(id==='redo')editor.redo();else if(id==='duplicate')editor.duplicateSelection();else if(id==='delete'){if(panelMode.value==='pixel'&&context.kind!=='layer')pixelOperation('clear');else editor.deleteSelection();}else if(id==='group')editor.groupSelection();else if(id==='ungroup')editor.ungroupSelection();else if(id==='selectAll')editor.select(doc.value.nodes[editor.pageId].children);
@@ -412,12 +466,12 @@ function editableTarget(target:EventTarget|null){return target instanceof HTMLEl
 // Cocoa's native Edit menu dispatches clipboard events as well as keyboard
 // shortcuts. Preserve native text editing; handle only the object clipboard.
 function clipboardEvent(event:ClipboardEvent){
- if(preview.value||editableTarget(event.target)||editableTarget(document.activeElement)||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||showGame.value||showAutomation.value||showCollaboration.value||showWebProjects.value)return;
+ if(batchRename.value||preview.value||editableTarget(event.target)||editableTarget(document.activeElement)||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||showGame.value||showAutomation.value||showCollaboration.value||showWebProjects.value)return;
  event.preventDefault();if(busy.value)return;
  if(event.type==='paste')void pasteSelection(false,undefined,event.clipboardData?.getData('text/plain')||undefined);else void copySelection(event.type==='cut');
 }
 function clipboardAvailability(event:Event){
- if(preview.value||busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||showGame.value||showAutomation.value||showCollaboration.value||showWebProjects.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
+ if(batchRename.value||preview.value||busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||showGame.value||showAutomation.value||showCollaboration.value||showWebProjects.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
  if(event.type==='beforepaste'||selection.value.length)event.preventDefault();
 }
 function newDocument(example=false){if(busy.value||saving.value)return;showFile.value=false;showWebProjects.value=false;void withUnsaved(async()=>{busy.value=true;try{await invalidateRecovery();clearAssetUrls();webProject.value=null;editor.replaceDocument(example?createSampleDocument():createDocument(t('untitled')));currentPath.value=null;collapsed.value=new Set();if(example)editor.markUnsaved();await nextTick();stage.value?.fit();}catch(e){fail(e);}finally{busy.value=false;}});}
@@ -596,6 +650,7 @@ function nudge(dx:number,dy:number){safe(()=>{editor.beginTransaction('Nudge');t
 function keydown(e:KeyboardEvent){
  if(preview.value){if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();closePreview();}return;}
  if(e.defaultPrevented||busy.value||recoveryPrompt.value||confirmPrompt.value)return;
+ if(batchRename.value){if(e.key==='Escape'){e.preventDefault();batchRename.value=null;}return;}
  if(showWebProjects.value){if(e.key==='Escape'&&!webOpening.value){e.preventDefault();showWebProjects.value=false;}return;}
  if(showCollaboration.value){if(e.key==='Escape'&&!collaborationWorking.value){e.preventDefault();showCollaboration.value=false;}return;}
  if(showAutomation.value){if(e.key==='Escape'){e.preventDefault();showAutomation.value=false;}return;}
@@ -617,13 +672,15 @@ function keydown(e:KeyboardEvent){
   if(!mod){const pixelKey=pixelTools.find(item=>item.key.toLowerCase()===key);if(pixelKey){e.preventDefault();setPixelTool(pixelKey.id);return;}}
   if(!mod&&key!=='0'&&key!=='1')return;
  }
+ if(mod&&e.altKey&&(key==='c'||key==='v')&&panelMode.value!=='pixel'){e.preventDefault();key==='c'?copyAppearance():pasteAppearance();return;}
+ if(mod&&key==='r'&&panelMode.value!=='pixel'&&selection.value.length){e.preventDefault();openBatchRename();return;}
  if(mod&&e.altKey&&key==='k'){e.preventDefault();if(selection.value.length)createMainComponent();return;}
  if(mod){const handled=['s','o','n','z','y','d','g','a','c','x','v','[',']'].includes(key);if(handled){e.preventDefault();menu.value=null;}
  if(key==='s')void save(e.shiftKey);else if(key==='o')void open();else if(key==='n')newDocument();else if(key==='z')e.shiftKey?editor.redo():editor.undo();else if(key==='y')editor.redo();else if(key==='d')safe(()=>editor.duplicateSelection());else if(key==='g')safe(()=>e.shiftKey?editor.ungroupSelection():editor.groupSelection());else if(key==='a')editor.select(editor.document.nodes[editor.pageId].children);
  else if(key==='c'||key==='x')void copySelection(key==='x');else if(key==='v')void pasteSelection(e.shiftKey);else if(key==='['||key===']')safe(()=>editor.reorderSelection(key==='['?(e.shiftKey?'back':'backward'):(e.shiftKey?'front':'forward')));return;}
  if(showHelp.value||showExport.value||showSettings.value)return;
  if(e.shiftKey){if(key==='a'){e.preventDefault();if(selection.value.length)wrapLayout();return;}if(key==='r'){e.preventDefault();showRulers.value=!showRulers.value;return;}if(key==='s'){e.preventDefault();snapEnabled.value=!snapEnabled.value;return;}if(key==='h'||key==='v'){e.preventDefault();safe(()=>editor.flipSelection(key==='h'?'horizontal':'vertical'));return;}if(key==='@'||key==='2'){stage.value?.fitSelection();return;}}
- if(key==='f2'&&single.value){e.preventDefault();startRename('layer',single.value.id);return;}
+ if(key==='f2'&&selection.value.length){e.preventDefault();if(single.value)startRename('layer',single.value.id);else openBatchRename();return;}
  const shortcut=tools.find(item=>item.key.toLowerCase()===key);if(shortcut){chooseTool(shortcut.id);return;}
  if(key==='delete'||key==='backspace'){e.preventDefault();if(stage.value?.getActiveGuide())stage.value.deleteGuide();else safe(()=>editor.deleteSelection());}
  else if(key==='0'){stage.value?.fit();}else if(key==='1'){stage.value?.zoomTo(1);}
@@ -636,13 +693,13 @@ function panelResize(e:PointerEvent,side:'left'|'right'){
 }
 function beforeUnload(e:BeforeUnloadEvent){if(editor.isDirty){e.preventDefault();e.returnValue='';}}
 async function windowAction(action:'minimize'|'maximize'|'close'){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();if(action==='minimize')await win.minimize();else if(action==='maximize')await win.toggleMaximize();else await win.close();}
-const shortcuts=computed(()=>[[t('helpSelect'),'V'],[t('helpDraw'),'R · O · L · A · P · T · F'],[t('helpPan'),'Space + drag / H'],[t('helpZoom'),'0'],[t('fitSelection'),'⇧ 2'],[t('helpSave'),modifierKey+' + S'],[t('helpOpen'),modifierKey+' + O'],[t('helpUndo'),modifierKey+' + Z · ⇧ Z'],[t('helpGroup'),modifierKey+' + G · ⇧ G'],[t('wrapLayout'),'⇧ A'],[t('createComponent'),modifierKey+' + Alt + K'],[t('helpCopy'),modifierKey+' + C · X · V'],[t('helpPastePlace'),modifierKey+' + ⇧ V'],[t('helpDuplicate'),modifierKey+' + D'],[t('helpDuplicateDrag'),'Alt + drag'],[t('helpRulers'),'⇧ R'],[t('helpSnapping'),'⇧ S'],[t('helpBypassSnap'),modifierKey],[t('helpFlip'),'⇧ H · ⇧ V'],[t('rename'),'F2'],[t('helpDelete'),'⌫ / Delete'],[t('helpNudge'),'↑ ↓ ← → / ⇧'],[t('helpCancel'),'Esc']]);
+const shortcuts=computed(()=>[[t('helpSelect'),'V'],[t('helpDraw'),'R · O · L · A · P · T · F'],[t('helpPan'),'Space + drag / H'],[t('helpZoom'),'0'],[t('fitSelection'),'⇧ 2'],[t('helpSave'),modifierKey+' + S'],[t('helpOpen'),modifierKey+' + O'],[t('helpUndo'),modifierKey+' + Z · ⇧ Z'],[t('helpGroup'),modifierKey+' + G · ⇧ G'],[t('wrapLayout'),'⇧ A'],[t('createComponent'),modifierKey+' + Alt + K'],[t('helpCopy'),modifierKey+' + C · X · V'],[t('helpPastePlace'),modifierKey+' + ⇧ V'],[t('helpDuplicate'),modifierKey+' + D'],[t('helpDuplicateDrag'),'Alt + drag'],[t('helpRulers'),'⇧ R'],[t('helpSnapping'),'⇧ S'],[t('helpBypassSnap'),modifierKey],[t('helpFlip'),'⇧ H · ⇧ V'],[t('rename'),'F2'],[t('batchRename'),modifierKey+' + R'],[t('copyAppearance'),modifierKey+' + Alt + C'],[t('pasteAppearance'),modifierKey+' + Alt + V'],[t('helpDelete'),'⌫ / Delete'],[t('helpNudge'),'↑ ↓ ← → / ⇧'],[t('helpCancel'),'Esc']]);
 let modalFocus:ReturnType<typeof installModalFocus>|undefined;
-watch(()=>[showWebProjects.value,showCollaboration.value,showAutomation.value,showGame.value,showColorSettings.value,confirmPrompt.value,recoveryPrompt.value,showHelp.value,showExport.value,!!interchangePending.value,showConversionReport.value],()=>modalFocus?.refresh(),{flush:'post'});
+watch(()=>[!!batchRename.value,showWebProjects.value,showCollaboration.value,showAutomation.value,showGame.value,showColorSettings.value,confirmPrompt.value,recoveryPrompt.value,showHelp.value,showExport.value,!!interchangePending.value,showConversionReport.value],()=>modalFocus?.refresh(),{flush:'post'});
 onMounted(async()=>{
  modalFocus=installModalFocus();
  window.addEventListener('keydown',keydown);window.addEventListener('beforeunload',beforeUnload);for(const name of ['copy','cut','paste'] as const)window.addEventListener(name,clipboardEvent);for(const name of ['beforecopy','beforecut','beforepaste'])window.addEventListener(name,clipboardAvailability);
- if(native){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();unlistenClose=await win.onCloseRequested(async event=>{if(busy.value||collaborationWorking.value){event.preventDefault();return;}if(preview.value)closePreview();if(editor.isDirty){event.preventDefault();await withUnsaved(async()=>{await invalidateRecovery();await win.destroy();});}});}
+ if(native){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();unlistenClose=await win.onCloseRequested(async event=>{if(busy.value||collaborationWorking.value||batchRename.value){event.preventDefault();return;}if(preview.value)closePreview();if(editor.isDirty){event.preventDefault();await withUnsaved(async()=>{await invalidateRecovery();await win.destroy();});}});}
  if(webProduct){recoveryReady=true;showWebProjects.value=true;}else try{const bytes=await loadRecovery();if(bytes){recoveryCandidate.value=bytes;recoveryPrompt.value=true;}else recoveryReady=true;}catch(e){recoveryReady=true;fail(e);}
  if(import.meta.env.VITE_DESIGN_EX_TEST==='1')Object.assign(window,{__DESIGN_EX__:{editor,getStage:()=>stage.value,encode:()=>encodeDocument(editor.document,editor.assets),openBytes,resolveRecovery}});
 });
@@ -698,13 +755,14 @@ onBeforeUnmount(()=>{modalFocus?.dispose();layerResize?.disconnect();unsubscribe
       <button v-else class="page-select" :class="{active:editor.pageId===id}" :aria-current="editor.pageId===id?'page':undefined" :data-testid="`page-${doc.pageIds.indexOf(id)}`" @click="selectPage(id)" @dblclick="startRename('page',id)"><span class="page-indicator"/><span class="page-name">{{doc.nodes[id].name}}</span><Check v-if="editor.pageId===id" :size="13"/></button>
       <button class="page-actions" :data-testid="`page-actions-${doc.pageIds.indexOf(id)}`" :aria-label="t('pageActions')" @click="pageMenu(id,$event)"><MoreHorizontal :size="14"/></button>
      </div></div>
-     <div class="section-heading layer-heading"><span>{{t('layers')}}</span><span class="muted">{{layerRows.length}}</span></div>
+     <div class="section-heading layer-heading"><span>{{t('layers')}}</span><div class="layer-heading-actions"><span class="muted">{{layerRows.length}}</span><button class="icon-button small" data-testid="collapse-layers" :title="t('collapseLayers')" :aria-label="t('collapseLayers')" :disabled="!!layerSearch.trim()||layerFilter!=='all'" @click="collapseAllLayers"><ChevronRight :size="14"/></button><button class="icon-button small" data-testid="expand-layers" :title="t('expandLayers')" :aria-label="t('expandLayers')" :disabled="!!layerSearch.trim()||layerFilter!=='all'" @click="expandAllLayers"><ChevronDown :size="14"/></button></div></div>
      <label class="layer-search"><Search :size="13"/><input v-model="layerSearch" data-testid="layer-search" :placeholder="t('layerSearch')" :aria-label="t('layerSearch')" :title="t('searchHint')"/><button v-if="layerSearch" class="icon-button small" :aria-label="t('clearSearch')" @click="layerSearch=''"><X :size="12"/></button></label>
+     <div class="layer-filter-row"><SlidersHorizontal :size="13"/><select v-model="layerFilter" data-testid="layer-filter" :aria-label="t('layerFilter')" :title="t('layerFilter')"><option v-for="[value,label] in filterOptions" :key="value" :value="value">{{t(label)}}</option></select></div>
      <div ref="layerList" class="layer-list" data-testid="layer-list" @scroll.passive="measureLayers">
-      <div v-if="!layerRows.length" class="empty-small">{{t(layerSearch?'noMatches':'emptyPage')}}</div>
+      <div v-if="!layerRows.length" class="empty-small">{{t(layerSearch||layerFilter!=='all'?'noMatches':'emptyPage')}}</div>
       <div :class="{'virtual-layer-space':virtualLayers}" :style="virtualLayers?{height:(layerRows.length*LAYER_ROW_HEIGHT)+'px'}:undefined">
       <div v-for="row in visibleLayerRows" :key="row.node.id" class="layer-row" :class="{selected:selection.includes(row.node.id),dim:!row.visible||row.locked,'drop-before':layerDrop?.id===row.node.id&&layerDrop.placement==='before','drop-after':layerDrop?.id===row.node.id&&layerDrop.placement==='after','drop-inside':layerDrop?.id===row.node.id&&layerDrop.placement==='inside'}" :style="{paddingInlineStart:`${8+row.depth*15}px`,...(virtualLayers?{top:(row.index*LAYER_ROW_HEIGHT)+'px'}:{})}" :data-testid="`layer-${row.node.type}`" :data-node-id="row.node.id" :draggable="!row.locked&&!renameTarget" @click="selectLayer(row.node.id,$event)" @contextmenu="layerMenu(row.node.id,$event)" @dragstart="dragLayer(row.node.id,$event)" @dragover="dragOverLayer(row.node.id,$event)" @drop.stop="dropLayer" @dragend="draggedLayers=[];layerDrop=null;dragSource=null">
-       <button v-if="row.node.children.length" class="expand-button" @click.stop="toggleCollapse(row.node.id)"><ChevronRight v-if="collapsed.has(row.node.id)" :size="12"/><ChevronDown v-else :size="12"/></button><span v-else class="expand-spacer"/>
+       <button v-if="row.node.children.length" class="expand-button" @click.stop="toggleCollapse(row.node.id)" :disabled="!!layerSearch.trim()||layerFilter!=='all'"><ChevronRight v-if="!layerSearch.trim()&&layerFilter==='all'&&collapsed.has(row.node.id)" :size="12"/><ChevronDown v-else :size="12"/></button><span v-else class="expand-spacer"/>
        <component :is="row.node.component?Component:row.node.instanceOf||row.node.componentLink?Diamond:iconFor(row.node.type)" :size="14" class="layer-icon"/><CommitInput v-if="renameTarget?.kind==='layer'&&renameTarget.id===row.node.id" :value="row.node.name" class="rename-input" data-testid="rename-input" :aria-label="t('rename')" @click.stop @change="finishRename" @blur="renameTarget=null" @keydown="renameKey" @contextmenu.stop/><span v-else class="layer-name" :title="row.node.name" @dblclick.stop="startRename('layer',row.node.id)">{{row.node.name}}</span>
        <div class="layer-actions"><button :aria-label="t('visible')" @click.stop="safe(()=>{editor.update(row.node.id,{visible:!row.node.visible});if(row.node.visible)editor.select(selection.filter(id=>id!==row.node.id));})"><Eye v-if="row.node.visible" :size="12"/><EyeOff v-else :size="12"/></button><button :aria-label="t('lock')" @click.stop="safe(()=>{editor.update(row.node.id,{locked:!row.node.locked});if(!row.node.locked)editor.select(selection.filter(id=>id!==row.node.id));})"><LockKeyhole v-if="row.node.locked" :size="12"/><LockKeyholeOpen v-else :size="12"/></button></div>
       </div>
@@ -718,7 +776,7 @@ onBeforeUnmount(()=>{modalFocus?.dispose();layerResize?.disconnect();unsubscribe
 
    </aside>
    <div class="panel-resizer left-resizer" @pointerdown="panelResize($event,'left')"/>
-   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview||!!interchangePending||showConversionReport||showColorSettings||showGame||showAutomation||showCollaboration||showWebProjects" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :pixel-target="pixelTarget" :retouch-id="retouchId" :effect-preview="effectPreview" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
+   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!batchRename||!!preview||!!interchangePending||showConversionReport||showColorSettings||showGame||showAutomation||showCollaboration||showWebProjects" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :pixel-target="pixelTarget" :retouch-id="retouchId" :effect-preview="effectPreview" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
     <div v-if="effectPreview" class="effects-preview-indicator" data-testid="effects-preview-indicator">{{t('effectsPreview')}}</div>
     <div class="canvas-bottom-tools"><button class="icon-button" :title="t('fit')" data-testid="fit-canvas" @click="stage?.fit()"><Scan :size="15"/></button><span class="zoom-divider"/><button class="icon-button" :aria-label="t('zoom')+' −'" @click="stage?.zoomTo(zoom/1.2)"><Minus :size="14"/></button><CommitInput :value="Math.round(zoom*100)+'%'" :aria-label="t('zoom')" @change="stage?.zoomTo(parseFloat(($event.target as HTMLInputElement).value)/100||1)"/><button class="icon-button" :aria-label="t('zoom')+' +'" @click="stage?.zoomTo(zoom*1.2)"><Plus :size="14"/></button></div>
    </section>
@@ -800,6 +858,7 @@ onBeforeUnmount(()=>{modalFocus?.dispose();layerResize?.disconnect();unsubscribe
   <div v-if="toast" class="toast" role="status"><Check :size="15"/>{{toast}}</div>
   <div v-if="error" class="error-toast" role="alert"><div><strong>{{t('error')}}</strong><p>{{error}}</p></div><button class="icon-button" :aria-label="t('close')" @click="error=''"><X :size="15"/></button></div>
   <div v-if="busy" class="busy-shield"/><div v-if="busy" class="busy-indicator"><span class="spinner"/>{{t('working')}}</div>
+  <BatchRenameDialog v-if="batchRename" :entries="batchRename.entries" @close="batchRename=null" @apply="applyBatchRename"/>
   <div v-if="showHelp" class="modal-backdrop" @click.self="showHelp=false"><section class="modal shortcut-modal"><header><h2>{{t('help')}}</h2><button class="icon-button" :aria-label="t('close')" @click="showHelp=false"><X :size="17"/></button></header><div class="shortcut-row" v-for="[label,key] in shortcuts" :key="label"><span>{{label}}</span><kbd>{{key}}</kbd></div><p class="hint">{{t('helpNote')}}</p></section></div>
   <div v-if="showExport" class="modal-backdrop" @click.self="showExport=false"><section class="modal export-modal"><header><h2>{{t('export')}}</h2><button class="icon-button" :aria-label="t('close')" @click="showExport=false"><X :size="17"/></button></header><p class="hint">{{t('exportHint')}}</p><label>{{t('exportPage')}}<select v-model="exportTarget"><option value="page">{{t('exportPage')}}</option><option value="selection" :disabled="!selection.length">{{t('exportSelection')}}</option><option v-if="exportFormat==='pdf'" value="all">{{t('exportAllPages')}}</option></select></label><label>{{t('exportFormat')}}<select v-model="exportFormat" data-testid="export-format"><option value="png">PNG</option><option value="svg">SVG</option><option value="psd">PSD</option><option value="ora">OpenRaster (ORA)</option><option value="pdf">PDF</option></select></label><p v-if="exportFormat==='svg'" class="hint">{{t('svgExportHint')}}</p><p v-if="exportFormat==='psd'||exportFormat==='ora'" class="hint">{{t('layeredExportHint')}}</p><p v-if="exportFormat==='pdf'" class="hint">{{t('pdfExportHint')}}</p><label v-if="exportFormat==='png'||exportFormat==='pdf'">{{t('exportScale')}}<select v-model="exportScale"><option :value="1">1×</option><option :value="2">2×</option><option :value="3">3×</option></select></label><button class="primary-button full-width" data-testid="confirm-export" :disabled="busy||(!nodeCount&&exportTarget!=='all')" @click="exportArtwork"><Download :size="16"/>{{t('export')}}</button></section></div>
   <div v-if="confirmPrompt" class="modal-backdrop"><section class="modal confirm-modal"><h2>{{t('confirmClose')}}</h2><p>{{t('confirmDetail')}}</p><div class="modal-actions"><button class="subtle-button" data-testid="cancel-changes" @click="finishConfirm('cancel')">{{t('cancel')}}</button><button class="subtle-button" data-testid="discard-changes" @click="finishConfirm('discard')">{{t('discard')}}</button><button class="primary-button" :disabled="saving" @click="finishConfirm('save')">{{t('save')}}</button></div></section></div>

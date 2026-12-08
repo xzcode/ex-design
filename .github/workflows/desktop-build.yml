@@ -1,7 +1,7 @@
 name: Desktop build
 on:
   push:
-    branches: ['milestone/m0-foundation', 'milestone/m1-vector', 'milestone/m2-paths', 'milestone/m3-styles', 'milestone/m4-layout', 'milestone/m5-design-systems', 'milestone/m6-prototype', 'milestone/m7-raster', 'milestone/m8-image-processing', 'milestone/m9-photo-editing', 'milestone/m10-interchange-color', 'milestone/m11-game-workflow', 'milestone/m12-automation', 'milestone/m13-collaboration', 'milestone/m14-web-product', 'milestone/m15-release-candidate', 'milestone/m15-ui-polish']
+    branches: ['milestone/m0-foundation', 'milestone/m1-vector', 'milestone/m2-paths', 'milestone/m3-styles', 'milestone/m4-layout', 'milestone/m5-design-systems', 'milestone/m6-prototype', 'milestone/m7-raster', 'milestone/m8-image-processing', 'milestone/m9-photo-editing', 'milestone/m10-interchange-color', 'milestone/m11-game-workflow', 'milestone/m12-automation', 'milestone/m13-collaboration', 'milestone/m14-web-product', 'milestone/m15-release-candidate', 'milestone/m15-ui-polish', 'milestone/m16-editing-productivity']
   workflow_dispatch:
 permissions:
   contents: read
@@ -80,25 +80,25 @@ jobs:
           path: test-results/native-macos/
           if-no-files-found: ignore
           retention-days: 14
-      - name: Download RC3 Windows upgrade baseline
+      - name: Download RC4 Windows upgrade baseline
         if: runner.os == 'Windows'
         uses: actions/download-artifact@v4
         with:
           name: ex-design-x86_64-pc-windows-msvc
           path: test-results/upgrade/previous
           github-token: ${{ github.token }}
-          run-id: 47085573930
-      - name: Download RC3 Windows baseline checksums
+          run-id: 47972875549
+      - name: Download RC4 Windows baseline checksums
         if: runner.os == 'Windows'
         uses: actions/download-artifact@v4
         with:
           name: ex-design-x86_64-pc-windows-msvc-checksums
           path: test-results/upgrade/checksums
           github-token: ${{ github.token }}
-          run-id: 47085573930
-      - name: Verify RC3 Windows baseline
+          run-id: 47972875549
+      - name: Verify RC4 Windows baseline
         if: runner.os == 'Windows'
-        run: python scripts/verify-upgrade-baseline.py test-results/upgrade/previous test-results/upgrade/checksums/installer-checksums.json 6a6592d1284b33230646104f63082c867db7d46b x86_64-pc-windows-msvc .msi
+        run: python scripts/verify-upgrade-baseline.py test-results/upgrade/previous test-results/upgrade/checksums/installer-checksums.json 234dacf5365f454eeacddcc959654d4501ab14dc x86_64-pc-windows-msvc .msi
       - name: Install and launch Windows MSI
         if: runner.os == 'Windows'
         shell: pwsh
@@ -164,7 +164,7 @@ jobs:
           fi
           dpkg-query -W -f='${Status}' "$pkg" | grep -q '^install ok installed$'
           mkdir -p test-results/native-linux
-          printf '{"previousPackage":"design-ex","previousVersion":"0.16.0-rc.1","newPackage":"ex-design","newVersion":"0.16.0-rc.4","oldPackageRemoved":true,"newPackageInstalled":true}\n' > test-results/native-linux/deb-upgrade.json
+          printf '{"previousPackage":"design-ex","previousVersion":"0.16.0-rc.1","newPackage":"ex-design","newVersion":"0.17.0-rc.1","oldPackageRemoved":true,"newPackageInstalled":true}\n' > test-results/native-linux/deb-upgrade.json
           dpkg-query -W -f='${Package} ${Version} ${Status}\n' "$pkg"
           binary="$(dpkg -L "$pkg" | grep -E '^/usr/bin/[^/]+$' | head -1)"
           test -x "$binary"

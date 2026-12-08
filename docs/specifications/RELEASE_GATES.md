@@ -1,6 +1,6 @@
 # Release candidate and distribution gates
 
-EX Design 0.16.0-rc.4 is the current UI-polish candidate, not a stable 1.0 release.
+EX Design 0.17.0-rc.1 is the current editing-productivity candidate, not a stable 1.0 release.
 The original roadmap's feature scope is implemented with the explicit
 limitations in each milestone acceptance and capability matrix.
 
@@ -115,3 +115,7 @@ still needs its own runner result. No Developer ID or notarization claimed.
 RC3's independent distribution/notice review and staging artifacts remain
 bound to their original commit and hashes. RC4 cannot reuse those artifact
 manifests as release evidence.
+
+## M16 candidate
+
+Application 0.17.0-rc.1, MSI ProductVersion 0.17.0. Windows upgrades use the accepted RC4 MSI from run 47972875549. New candidate source requires its own full CI and installer checksums; RC4 remains accepted but does not attest to M16.

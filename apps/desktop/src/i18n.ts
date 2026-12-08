@@ -1,3 +1,4 @@
+import {m16Messages} from './m16-locales';
 import {m14Messages} from './m14-locales';
 import { m13Messages } from './m13-locales';
 import { m12Messages } from './m12-locales';
@@ -136,6 +137,7 @@ for(const [code,extra] of Object.entries(m11Messages))Object.assign(messages[cod
 for(const [code,extra] of Object.entries(m12Messages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m13Messages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m14Messages))Object.assign(messages[code]??={},extra);
+for(const [code,extra] of Object.entries(m16Messages))Object.assign(messages[code]??={},extra);
 for(const value of Object.values(messages)){value.preview=value.preview.replace('M9','M15');value.title='EX Design';}
 export { messages as localeMessages };
 export function resolveLocale(value:string){

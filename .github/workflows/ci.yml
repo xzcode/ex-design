@@ -31,6 +31,13 @@ jobs:
           path: test-results/ui-polish/
           if-no-files-found: error
           retention-days: 30
+      - name: Upload M16 editing workflow evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: ex-design-m16-productivity-screenshots
+          path: test-results/m16-productivity/
+          if-no-files-found: error
+          retention-days: 30
       - run: pnpm exec playwright test -c playwright.production.config.ts
       - run: pnpm web:test
       - run: pnpm release:check

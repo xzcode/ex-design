@@ -1,3 +1,5 @@
+import {appearancePatch,isVectorAppearance,type AppearanceSnapshot,type RenameEntry} from './layer-workflow';
+export * from './layer-workflow';
 import { validateGameSettings, freezeGameSettings, pruneGameSettings, type GameSettings } from '@design-ex/document-model';
 import { validateColorSettings, freezeColorSettings, type ColorSettings } from '@design-ex/document-model';
 import { RasterDraft, alphaEmpty } from './raster-edit';
@@ -273,7 +275,7 @@ export class Editor {
     this.assertNodeCapacity(1);this.assertPlacement(parentId);const node=createNode(type,{...clones(options),parentId,children:[],id:newId()});validPatch(node,this._document);
     this.change('Create object',d=>({...d,nodes:{...d.nodes,[parentId]:{...d.nodes[parentId],children:[...d.nodes[parentId].children,node.id]},[node.id]:node}}),()=>this.setView(this.rootPage(node.id)!,[node.id]));return node.id;
   }
-  update(id:string,patch:Partial<SceneNode>):void {
+  private prepareUpdate(id:string,patch:Partial<SceneNode>):SceneNode {
     const node=this._document.nodes[id];if(!node)throw new Error('Unknown node');
     for(const key of ['id','type','parentId','children','component','instanceOf','componentLink','bindings','raster','mask','imageEffects','photo'])if(Object.hasOwn(patch,key))throw new Error(`Use structural commands to change ${key}`);
     const selfUnlock=Object.keys(patch).length===1&&patch.locked===false;
@@ -294,9 +296,36 @@ export class Editor {
     }
     if(node.type==='text'&&typeof patch.text==='string'&&node.textRuns&&!Object.hasOwn(patch,'textRuns'))next.textRuns=rebaseTextRuns(node.text??'',patch.text,node.textRuns);
     validPatch(next,this._document);
-    if(JSON.stringify(node)===JSON.stringify(next))return;
+    if(JSON.stringify(node)===JSON.stringify(next))return node;
     if(Object.hasOwn(patch,'guides'))this.assertGuideCollection(id,next.guides);
+    return next;
+  }
+  update(id:string,patch:Partial<SceneNode>):void {
+    const next=this.prepareUpdate(id,patch);if(next===this._document.nodes[id])return;
     this.change('Update object',d=>({...d,nodes:{...d.nodes,[id]:next}}));
+  }
+  /** Validate the whole edit before one graph update, one reflow and one undo.
+   * No partial writes and no quadratic sequence of full-document copies. */
+  private batchLayerPatches(label:string,patches:{id:string;patch:Partial<SceneNode>}[]):number{
+    if(this.inTransaction)throw Error('Finish the active operation first');
+    const seen=new Set<string>(),changes:{id:string;node:SceneNode}[]=[];
+    for(const {id,patch} of patches){
+      if(seen.has(id))throw Error('Duplicate layer in batch');seen.add(id);
+      const node=this._document.nodes[id];
+      if(!node||node.type==='page'||this.rootPage(id)!==this.pageId)throw Error('Invalid layer in batch');
+      const state=effectiveState(this._document,id);if(state.locked||!state.visible)throw Error('Layer is hidden or locked');
+      const next=this.prepareUpdate(id,patch);if(next!==node)changes.push({id,node:next});
+    }
+    if(changes.length)this.change(label,d=>{const nodes={...d.nodes};for(const c of changes)nodes[c.id]=c.node;return {...d,nodes};});
+    return changes.length;
+  }
+  renameLayers(entries:RenameEntry[]):number{
+    if(entries.some(e=>typeof e.name!=='string'||!e.name.trim()||e.name.length>1024))throw Error('Invalid layer name');
+    return this.batchLayerPatches('Rename layers',entries.map(e=>({id:e.id,patch:{name:e.name}})));
+  }
+  pasteVectorAppearance(appearance:AppearanceSnapshot,ids=this.selection):number{
+    const roots=this.editableRoots(ids).filter(id=>isVectorAppearance(this._document.nodes[id]));
+    return this.batchLayerPatches('Paste appearance',roots.map(id=>({id,patch:appearancePatch(this._document.nodes[id],appearance)})));
   }
   /** Wrap adjacent sibling selection in a transparent, hug-sized layout frame. */
   wrapAutoLayout(direction:LayoutDirection='vertical'):string{

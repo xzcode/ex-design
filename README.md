@@ -13,7 +13,9 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M15 release candidate · 0.16.0-rc.4.** See [M15 acceptance](docs/milestones/M15_ACCEPTANCE.md) and the [release gates](docs/specifications/RELEASE_GATES.md). Not a stable public release.
+> **M16 editing productivity · 0.17.0-rc.1.** See [M15 acceptance](docs/milestones/M15_ACCEPTANCE.md) and the [release gates](docs/specifications/RELEASE_GATES.md). Not a stable public release.
+
+[M16 editing productivity and competitor references](docs/milestones/M16_EDITING_PRODUCTIVITY.md)
 
 [Actual workbench screenshots and visual refinement](docs/milestones/M15_UI_POLISH.md)
 > Earlier [M14](docs/milestones/M14_ACCEPTANCE.md) and the [web product specification](docs/specifications/WEB_PRODUCT.md) remain available.
